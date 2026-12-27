@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cosmic Geometry Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'Inter', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #04050a;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    #studioCanvas {
+      touch-action: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Custom subtle scrollbars for the Studio Inspector */
+    .studio-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .studio-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .studio-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 9999px;
+    }
+    .studio-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.45);
+    }
+
+    /* Styled range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+      cursor: pointer;
+    }
+
+    /* Color input polish */
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .rec-dot {
+      animation: pulseDot 1s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen supports-[height:100dvh]:h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#04050a] select-none">
+
+  <!-- ================================================================
+       MAIN DRAWING CANVAS STAGE (Unobstructed Viewport)
+       ================================================================ -->
+  <main id="canvasStage" class="relative flex-1 min-w-0 min-h-[54vh] lg:min-h-0 h-full overflow-hidden bg-[#04050a]">
+    <canvas id="studioCanvas" class="cursor-crosshair"></canvas>
+
+    <!-- Recording Status Badge -->
+    <div id="recordingBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-950/90 border border-red-500/60 backdrop-blur-md shadow-[0_0_24px_rgba(239,68,68,0.45)] pointer-events-none">
+      <span class="w-2.5 h-2.5 rounded-full bg-red-500 rec-dot"></span>
+      <span class="text-xs font-semibold tracking-wider uppercase text-red-100">Recording WebM</span>
+      <span id="recProgressText" class="text-xs font-mono text-red-300">0%</span>
+    </div>
+
+    <!-- Non-blocking Toast Message Box (replaces alert/confirm) -->
+    <div id="toastBox" class="pointer-events-none absolute bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-40 opacity-0 translate-y-2 transition-all duration-300 max-w-[92%]">
+      <div id="toastContent" class="px-4 py-2 rounded-xl bg-slate-900/95 border border-sky-400/35 text-slate-100 text-xs sm:text-sm font-medium backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.65)] text-center">
+        Ready
+      </div>
+    </div>
+
+    <!-- Top-Left Minimal Brand & Live Counter -->
+    <div class="absolute top-3 left-3 z-20 flex items-center gap-2 pointer-events-none">
+      <div class="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 backdrop-blur-xl shadow-lg">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 flex items-center justify-center shadow-[0_0_14px_rgba(99,102,241,0.55)]">
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2" />
+            <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="hidden sm:block pr-1">
+          <h1 class="font-display font-bold text-xs tracking-tight text-white leading-none">Cosmic Geometry</h1>
+          <p class="text-[9px] text-slate-400 tracking-wider uppercase mt-0.5">Studio</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950/65 border border-white/10 backdrop-blur-md text-[11px] text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+        <span>Points: <strong id="nodeCountBadge" class="text-white font-mono">0</strong></span>
+      </div>
+    </div>
+
+    <!-- Top-Right Quick Export + Toggle Toolbar Controls -->
+    <div class="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+      <button id="quickPngBtn" type="button" title="Download PNG Image"
+        class="px-2.5 py-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-sky-400/35 backdrop-blur-xl text-xs font-semibold text-sky-200 shadow-lg transition active:scale-95">
+        PNG
+      </button>
+      <button id="quickVideoBtn" type="button" title="Record & Download Video"
+        class="px-2.5 py-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-fuchsia-400/35 backdrop-blur-xl text-xs font-semibold text-fuchsia-200 shadow-lg transition active:scale-95">
+        Video
+      </button>
+      <button id="togglePanelBtn" type="button" title="Toggle Studio Inspector Toolbar"
+        class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-white/15 backdrop-blur-xl text-xs font-medium text-slate-100 shadow-lg transition active:scale-95">
+        <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        <span id="togglePanelLabel">Hide Toolbar</span>
+      </button>
+    </div>
+
+    <!-- Bottom-Center Playback Bar -->
+    <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-slate-950/80 border border-white/15 backdrop-blur-2xl shadow-[0_12px_36px_rgba(0,0,0,0.7)] max-w-[calc(100%-1.5rem)]">
+      <button id="playBtn" type="button" class="px-3 sm:px-4 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white text-xs font-semibold shadow-[0_0_16px_rgba(56,189,248,0.4)] transition flex items-center gap-1.5 active:scale-95">
+        <svg id="playIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="pauseIcon" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        <span id="playLabel">Play</span>
+      </button>
+
+      <button id="replayBtn" type="button" title="Replay from Start" class="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-200 text-xs font-medium transition flex items-center gap-1 active:scale-95">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden sm:inline">Replay</span>
+      </button>
+
+      <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-white/10">
+        <div class="w-24 md:w-32 h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div id="timelineBar" class="h-full w-full bg-gradient-to-r from-sky-400 via-indigo-400 to-fuchsia-400 transition-[width] duration-75"></div>
+        </div>
+        <span id="timelinePct" class="text-[10px] font-mono text-slate-300 w-8 text-right">100%</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================================================================
+       SIDE-BY-SIDE STUDIO INSPECTOR TOOLBAR (320px on Desktop)
+       ================================================================ -->
+  <aside id="controlPanel"
+    class="w-full lg:w-[320px] h-[46vh] lg:h-full shrink-0 flex flex-col bg-slate-950/95 border-t lg:border-t-0 lg:border-l border-white/12 shadow-[0_-10px_40px_rgba(0,0,0,0.65)] lg:shadow-none overflow-hidden">
+
+    <!-- Inspector Header -->
+    <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-slate-950">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-200">Studio Inspector</span>
+      <button id="gridToggleBtn" type="button" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/35 hover:bg-sky-500/30 transition">
+        Grid: ON
+      </button>
+    </div>
+
+    <!-- Scrollable Controls -->
+    <div class="studio-scroll flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
+
+      <!-- 1. Multi-Shape Layers -->
+      <section class="bg-white/[0.03] p-2.5 rounded-xl border border-white/10 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+            Shape Layers (<span id="shapeCountBadge">1</span>)
+          </h2>
+          <button id="addShapeBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 transition active:scale-95">
+            + New Shape
+          </button>
+        </div>
+        <div id="shapesList" class="space-y-1.5 max-h-32 overflow-y-auto studio-scroll pr-0.5"></div>
+      </section>
+
+      <!-- 2. 6 Drawing Modes -->
+      <section>
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Drawing Mode</h2>
+        <div id="modeGrid" class="grid grid-cols-2 gap-1.5">
+          <button type="button" data-mode="frequency" class="mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 5-6 5-6"/></svg>
+            <span>Frequency</span>
+          </button>
+          <button type="button" data-mode="zigzag" class="mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="2 16 7 8 12 16 17 8 22 16"/></svg>
+            <span>Zigzag</span>
+          </button>
+          <button type="button" data-mode="circle" class="mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+            <span>Circle</span>
+          </button>
+          <button type="button" data-mode="square" class="mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>
+            <span>Square</span>
+          </button>
+          <button type="button" data-mode="triangle" class="mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 4 20 19 4 19"/></svg>
+            <span>Triangle</span>
+          </button>
+          <button type="button" data-mode="losange" class="mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 3 21 12 12 21 3 12"/></svg>
+            <span>Losange</span>
+          </button>
+        </div>
+
+        <!-- Extend Out of Frame Toggle -->
+        <button id="extendOutBtn" type="button" class="mt-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-indigo-500/20 border border-white/12 text-xs font-medium text-indigo-200 transition flex items-center justify-center gap-2 active:scale-[0.99]">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+          </svg>
+          <span id="extendOutLabel">Extend Out of Frame: OFF</span>
+        </button>
+      </section>
+
+      <!-- 3. Mark & Remove Point Tool -->
+      <section class="bg-rose-500/[0.06] p-2.5 rounded-xl border border-rose-400/25 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-rose-300">Mark & Remove Points</span>
+          <span id="markedCountText" class="text-[10px] font-mono text-rose-200">0 marked</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="markRemoveBtn" type="button" class="py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-[11px] font-semibold text-rose-200 transition">
+            Mark Remove Point
+          </button>
+          <button id="confirmRemoveBtn" type="button" class="py-1.5 px-2 rounded-lg bg-red-600/85 hover:bg-red-500 border border-red-400/50 text-[11px] font-semibold text-white transition">
+            Confirm Remove
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. Wave & Glow Sliders -->
+      <section class="space-y-3 bg-white/[0.03] p-3 rounded-xl border border-white/10">
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Wave / Teeth Frequency</span>
+            <span id="freqVal" class="font-mono text-sky-400">5</span>
+          </div>
+          <input id="freqSlider" type="range" min="1" max="16" step="1" value="5" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Amplitude / Depth</span>
+            <span id="ampVal" class="font-mono text-sky-400">26px</span>
+          </div>
+          <input id="ampSlider" type="range" min="4" max="80" step="1" value="26" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Line Glow Thickness</span>
+            <span id="thickVal" class="font-mono text-sky-400">3.0px</span>
+          </div>
+          <input id="thickSlider" type="range" min="1" max="8" step="0.5" value="3" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Playback Speed</span>
+            <span id="speedVal" class="font-mono text-sky-400">1.0x</span>
+          </div>
+          <input id="speedSlider" type="range" min="0.25" max="3" step="0.25" value="1" class="w-full" />
+        </div>
+      </section>
+
+      <!-- 5. Dramatic Two-Color Space Transition -->
+      <section>
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Space Color Transition</h2>
+        <div class="flex items-center justify-between gap-2 bg-white/[0.03] p-2.5 rounded-xl border border-white/10 mb-2">
+          <div class="flex items-center gap-2">
+            <input id="startColorPicker" type="color" value="#091538" />
+            <div>
+              <div class="text-[9px] text-slate-400 uppercase">Start</div>
+              <div id="startColorHex" class="text-[11px] font-mono text-slate-200">#091538</div>
+            </div>
+          </div>
+          <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-4-4l4 4-4 4"/></svg>
+          <div class="flex items-center gap-2">
+            <div class="text-right">
+              <div class="text-[9px] text-slate-400 uppercase">End</div>
+              <div id="endColorHex" class="text-[11px] font-mono text-slate-200">#6b1152</div>
+            </div>
+            <input id="endColorPicker" type="color" value="#6b1152" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-c1="#091538" data-c2="#6b1152" class="theme-btn h-7 rounded-lg border border-white/15 hover:scale-[1.03] transition" style="background: linear-gradient(90deg, #091538, #6b1152);" title="Deep Void to Nebula Magenta"></button>
+          <button type="button" data-c1="#050814" data-c2="#8a4408" class="theme-btn h-7 rounded-lg border border-white/15 hover:scale-[1.03] transition" style="background: linear-gradient(90deg, #050814, #8a4408);" title="Obsidian to Solar Gold"></button>
+          <button type="button" data-c1="#042f2e" data-c2="#4c1d95" class="theme-btn h-7 rounded-lg border border-white/15 hover:scale-[1.03] transition" style="background: linear-gradient(90deg, #042f2e, #4c1d95);" title="Emerald Aurora to Cosmic Violet"></button>
+        </div>
+      </section>
+
+      <!-- 6. Undo & Clear Active Shape -->
+      <section class="grid grid-cols-2 gap-2">
+        <button id="undoBtn" type="button" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 text-xs font-medium text-slate-200 transition flex items-center justify-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4"/></svg>
+          Undo Point
+        </button>
+        <button id="clearShapeBtn" type="button" class="py-2 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-xs font-medium text-rose-300 transition flex items-center justify-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          Clear Shape
+        </button>
+      </section>
+    </div>
+
+    <!-- 7. Pinned Export Footer -->
+    <div class="px-3.5 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-slate-950 shrink-0 space-y-2">
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Export</h2>
+      <button id="downloadPngBtn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-xs font-semibold text-sky-200 transition flex items-center justify-center gap-2 active:scale-[0.99]">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        Download Image (PNG)
+      </button>
+      <button id="recordVideoBtn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 border border-white/20 text-xs font-semibold text-white shadow-[0_0_20px_rgba(168,85,247,0.3)] transition flex items-center justify-center gap-2 active:scale-[0.99]">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        Record & Download Video
+      </button>
+    </div>
+  </aside>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. DOM References & Safe Helpers
+      // ============================================================
+      const canvasStage = document.getElementById('canvasStage');
+      const canvas = document.getElementById('studioCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const controlPanel = document.getElementById('controlPanel');
+
+      const GRID_SIZE = 54;
+      let width = 800;
+      let height = 600;
+      let dpr = 1;
+      let nextShapeId = 1;
+      let toastTimer = null;
+
+      function showToast(msg) {
+        const box = document.getElementById('toastBox');
+        const content = document.getElementById('toastContent');
+        content.textContent = msg;
+        box.classList.remove('opacity-0', 'translate-y-2');
+        box.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          box.classList.add('opacity-0', 'translate-y-2');
+          box.classList.remove('opacity-100', 'translate-y-0');
+        }, 2600);
+      }
+
+      // Color math helpers
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        return {
+          r: (num >> 16) & 255,
+          g: (num >> 8) & 255,
+          b: num & 255
+        };
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpColor(hex1, hex2, t) {
+        const c1 = hexToRgb(hex1);
+        const c2 = hexToRgb(hex2);
+        const r = Math.round(lerp(c1.r, c2.r, t));
+        const g = Math.round(lerp(c1.g, c2.g, t));
+        const b = Math.round(lerp(c1.b, c2.b, t));
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
+      function lerpRgba(hex1, hex2, t, alpha) {
+        const c1 = hexToRgb(hex1);
+        const c2 = hexToRgb(hex2);
+        const r = Math.round(lerp(c1.r, c2.r, t));
+        const g = Math.round(lerp(c1.g, c2.g, t));
+        const b = Math.round(lerp(c1.b, c2.b, t));
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function brightenHex(hex, factor = 1.8) {
+        const { r, g, b } = hexToRgb(hex);
+        const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+        const nr = clamp(r * factor + 38);
+        const ng = clamp(g * factor + 38);
+        const nb = clamp(b * factor + 52);
+        return `#${[nr, ng, nb].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+      }
+
+      // ============================================================
+      // 2. Clean Application State
+      // ============================================================
+      const state = {
+        shapes: [],
+        activeShapeId: null,
+        showGrid: true,
+        isPlaying: false,
+        markRemoveMode: false,
+        progress: 1.0,
+        speed: 1.0,
+        startColor: '#091538',
+        endColor: '#6b1152',
+        hoverNode: null,
+        time: 0,
+        isRecording: false,
+        panelOpen: true
+      };
+
+      function createShapeLayer(mode = 'frequency') {
+        return {
+          id: nextShapeId++,
+          mode,
+          points: [],
+          visible: true,
+          extendOutOfFrame: false,
+          frequency: 5,
+          amplitude: 26,
+          lineThickness: 3
+        };
+      }
+
+      function getActiveShape() {
+        let s = state.shapes.find(sh => sh.id === state.activeShapeId);
+        if (!s && state.shapes.length > 0) {
+          s = state.shapes[state.shapes.length - 1];
+          state.activeShapeId = s.id;
+        }
+        return s || null;
+      }
+
+      function ensureActiveShape() {
+        let s = getActiveShape();
+        if (!s) {
+          s = createShapeLayer('frequency');
+          state.shapes.push(s);
+          state.activeShapeId = s.id;
+        }
+        return s;
+      }
+
+      // ============================================================
+      // 3. Grid Geometry & ResizeObserver Sizing
+      // ============================================================
+      function getGridOrigin() {
+        return {
+          x: Math.round((width % GRID_SIZE) / 2),
+          y: Math.round((height % GRID_SIZE) / 2)
+        };
+      }
+
+      function snapToGrid(px, py) {
+        const origin = getGridOrigin();
+        const col = Math.round((px - origin.x) / GRID_SIZE);
+        const row = Math.round((py - origin.y) / GRID_SIZE);
+        return {
+          col,
+          row,
+          x: origin.x + col * GRID_SIZE,
+          y: origin.y + row * GRID_SIZE,
+          markedRemove: false
+        };
+      }
+
+      const stars = [];
+      function initStars() {
+        stars.length = 0;
+        const count = Math.min(220, Math.max(80, Math.floor((width * height) / 6000)));
+        for (let i = 0; i < count; i++) {
+          stars.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            r: Math.random() * 1.6 + 0.35,
+            alpha: Math.random() * 0.65 + 0.25,
+            speed: Math.random() * 2.2 + 0.6,
+            phase: Math.random() * Math.PI * 2,
+            color: Math.random() > 0.78 ? '#bae6fd' : (Math.random() > 0.5 ? '#f5d0fe' : '#ffffff')
+          });
+        }
+      }
+
+      function resizeCanvas() {
+        const rect = canvasStage.getBoundingClientRect();
+        const newW = Math.max(120, Math.floor(rect.width));
+        const newH = Math.max(120, Math.floor(rect.height));
+        if (newW === width && newH === height && canvas.width > 0) return;
+
+        width = newW;
+        height = newH;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const origin = getGridOrigin();
+        state.shapes.forEach(shape => {
+          shape.points.forEach(p => {
+            p.x = origin.x + p.col * GRID_SIZE;
+            p.y = origin.y + p.row * GRID_SIZE;
+          });
+        });
+
+        initStars();
+      }
+
+      // ============================================================
+      // 4. Space Background, Grid & Geometry Rendering
+      // ============================================================
+      function drawBackground(t) {
+        const grad = ctx.createRadialGradient(
+          width * (0.3 + 0.4 * t),
+          height * (0.25 + 0.5 * (1 - t)),
+          width * 0.05,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.9
+        );
+        grad.addColorStop(0, lerpColor(brightenHex(state.startColor, 1.3), brightenHex(state.endColor, 1.3), t));
+        grad.addColorStop(0.55, lerpColor(state.startColor, state.endColor, t));
+        grad.addColorStop(1, '#03040a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Twinkling starfield
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const twinkle = 0.55 + 0.45 * Math.sin(state.time * s.speed + s.phase);
+          ctx.globalAlpha = s.alpha * twinkle;
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawGrid(t) {
+        if (!state.showGrid || state.isRecording) return;
+        const origin = getGridOrigin();
+
+        ctx.save();
+        ctx.strokeStyle = lerpRgba(brightenHex(state.startColor, 1.7), brightenHex(state.endColor, 1.7), t, 0.14);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = origin.x; x <= width; x += GRID_SIZE) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, height);
+        }
+        for (let y = origin.y; y <= height; y += GRID_SIZE) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+        }
+        ctx.stroke();
+
+        // Subtle glowing intersection dots
+        ctx.fillStyle = lerpRgba('#7dd3fc', '#f0abfc', t, 0.38);
+        for (let x = origin.x; x <= width; x += GRID_SIZE) {
+          for (let y = origin.y; y <= height; y += GRID_SIZE) {
+            ctx.beginPath();
+            ctx.arc(x, y, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawPolygonPartial(corners, frac) {
+        if (corners.length < 2 || frac <= 0) return;
+        const totalEdges = corners.length;
+        const scaled = frac * totalEdges;
+        ctx.beginPath();
+        ctx.moveTo(corners[0].x, corners[0].y);
+        for (let i = 0; i < totalEdges; i++) {
+          const a = corners[i];
+          const b = corners[(i + 1) % totalEdges];
+          if (scaled >= i + 1) {
+            ctx.lineTo(b.x, b.y);
+          } else if (scaled > i) {
+            const local = scaled - i;
+            ctx.lineTo(lerp(a.x, b.x, local), lerp(a.y, b.y, local));
+            break;
+          }
+        }
+        ctx.stroke();
+      }
+
+      function drawSegment(p1, p2, frac, strokeColor, glowColor, segIndex, shape) {
+        if (frac <= 0) return;
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1) return;
+
+        const nx = -dy / dist;
+        const ny = dx / dist;
+        const freq = shape.frequency;
+        const amp = shape.amplitude;
+        const thick = shape.lineThickness;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = thick;
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = 16;
+
+        if (shape.mode === 'frequency') {
+          const steps = Math.max(40, Math.floor(dist * 0.6));
+          const maxStep = Math.floor(steps * frac);
+          const phase = state.time * 2.6 + segIndex * 0.7;
+
+          ctx.beginPath();
+          for (let i = 0; i <= maxStep; i++) {
+            const u = i / steps;
+            const env = (shape.extendOutOfFrame && segIndex === 99) ? Math.min(1, u * 3) : Math.sin(u * Math.PI);
+            const wave = Math.sin(u * Math.PI * 2 * freq - phase) * amp * env;
+            const px = p1.x + dx * u + nx * wave;
+            const py = p1.y + dy * u + ny * wave;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(1, thick * 0.42);
+          ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+          ctx.shadowBlur = 6;
+          ctx.stroke();
+
+        } else if (shape.mode === 'zigzag') {
+          const teeth = Math.max(2, freq * 2);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          for (let i = 1; i <= teeth; i++) {
+            const u = i / teeth;
+            const off = (i === teeth) ? 0 : (i % 2 === 1 ? amp : -amp);
+            if (u <= frac) {
+              ctx.lineTo(p1.x + dx * u + nx * off, p1.y + dy * u + ny * off);
+            } else {
+              const prevU = (i - 1) / teeth;
+              const prevOff = (i - 1 === 0) ? 0 : ((i - 1) % 2 === 1 ? amp : -amp);
+              const local = (frac - prevU) / (u - prevU);
+              ctx.lineTo(
+                lerp(p1.x + dx * prevU + nx * prevOff, p1.x + dx * u + nx * off, local),
+                lerp(p1.y + dy * prevU + ny * prevOff, p1.y + dy * u + ny * off, local)
+              );
+              break;
+            }
+          }
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(1, thick * 0.4);
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.stroke();
+
+        } else if (shape.mode === 'circle') {
+          const startAngle = Math.atan2(dy, dx);
+          ctx.beginPath();
+          ctx.arc(p1.x, p1.y, dist, startAngle, startAngle + Math.PI * 2 * frac);
+          ctx.stroke();
+
+        } else if (shape.mode === 'square') {
+          const cx = (p1.x + p2.x) / 2;
+          const cy = (p1.y + p2.y) / 2;
+          const half = dist * 0.5;
+          const angle = Math.atan2(dy, dx);
+          const corners = [
+            { x: cx + Math.cos(angle + Math.PI * 0.25) * half, y: cy + Math.sin(angle + Math.PI * 0.25) * half },
+            { x: cx + Math.cos(angle + Math.PI * 0.75) * half, y: cy + Math.sin(angle + Math.PI * 0.75) * half },
+            { x: cx + Math.cos(angle + Math.PI * 1.25) * half, y: cy + Math.sin(angle + Math.PI * 1.25) * half },
+            { x: cx + Math.cos(angle + Math.PI * 1.75) * half, y: cy + Math.sin(angle + Math.PI * 1.75) * half }
+          ];
+          drawPolygonPartial(corners, frac);
+
+        } else if (shape.mode === 'triangle') {
+          const cx = (p1.x + p2.x) / 2;
+          const cy = (p1.y + p2.y) / 2;
+          const rad = dist * 0.58;
+          const base = Math.atan2(dy, dx);
+          const corners = [
+            { x: cx + Math.cos(base - Math.PI / 2) * rad, y: cy + Math.sin(base - Math.PI / 2) * rad },
+            { x: cx + Math.cos(base + Math.PI / 6) * rad, y: cy + Math.sin(base + Math.PI / 6) * rad },
+            { x: cx + Math.cos(base + (5 * Math.PI) / 6) * rad, y: cy + Math.sin(base + (5 * Math.PI) / 6) * rad }
+          ];
+          drawPolygonPartial(corners, frac);
+
+        } else if (shape.mode === 'losange') {
+          const cx = (p1.x + p2.x) / 2;
+          const cy = (p1.y + p2.y) / 2;
+          const spread = Math.max(amp * 1.15, dist * 0.34);
+          const corners = [
+            { x: p1.x, y: p1.y },
+            { x: cx + nx * spread, y: cy + ny * spread },
+            { x: p2.x, y: p2.y },
+            { x: cx - nx * spread, y: cy - ny * spread }
+          ];
+          drawPolygonPartial(corners, frac);
+        }
+
+        ctx.restore();
+      }
+
+      function drawOutOfFrameExtension(pPrev, pLast, frac, strokeColor, glowColor, shape) {
+        if (frac <= 0 || !shape.extendOutOfFrame) return;
+        const dx = pLast.x - pPrev.x;
+        const dy = pLast.y - pPrev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const reach = Math.max(width, height) * 1.3;
+        const pOut = { x: pLast.x + (dx / len) * reach, y: pLast.y + (dy / len) * reach };
+        drawSegment(pLast, pOut, frac, strokeColor, glowColor, 99, shape);
+      }
+
+      function drawNode(p, index, total, isActiveShape) {
+        const t = total > 1 ? index / (total - 1) : 0;
+        const marked = Boolean(p.markedRemove);
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 4 + index * 0.6);
+
+        ctx.save();
+        const haloR = (marked ? 16 : 11) + pulse * 5;
+        const halo = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, haloR);
+        halo.addColorStop(0, marked ? 'rgba(244, 63, 94, 0.85)' : lerpRgba(brightenHex(state.startColor, 1.8), brightenHex(state.endColor, 1.8), t, 0.72));
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (marked) {
+          ctx.strokeStyle = '#ff3b6b';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(p.x - 4.5, p.y - 4.5);
+          ctx.lineTo(p.x + 4.5, p.y + 4.5);
+          ctx.moveTo(p.x + 4.5, p.y - 4.5);
+          ctx.lineTo(p.x - 4.5, p.y + 4.5);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = isActiveShape ? '#ffffff' : 'rgba(226,232,240,0.85)';
+          ctx.shadowColor = lerpColor(brightenHex(state.startColor, 1.9), brightenHex(state.endColor, 1.9), t);
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, isActiveShape ? 4.4 : 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (!state.isRecording) {
+          ctx.shadowBlur = 0;
+          ctx.font = '600 10px Inter, sans-serif';
+          ctx.fillStyle = marked ? '#fda4af' : 'rgba(248,250,252,0.92)';
+          ctx.fillText(String(index + 1), p.x + 9, p.y - 9);
+        }
+        ctx.restore();
+      }
+
+      function drawHoverSnap() {
+        if (!state.hoverNode || state.isRecording || state.isPlaying) return;
+        const h = state.hoverNode;
+        ctx.save();
+        ctx.strokeStyle = state.markRemoveMode ? 'rgba(244, 63, 94, 0.8)' : 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 5. Main Animation Loop
+      // ============================================================
+      function getTotalSegments() {
+        let total = 0;
+        state.shapes.forEach(sh => {
+          if (!sh.visible || sh.points.length < 2) return;
+          total += sh.points.length - 1;
+          if (sh.extendOutOfFrame && (sh.mode === 'frequency' || sh.mode === 'zigzag')) total += 1;
+        });
+        return total;
+      }
+
+      function getTotalPoints() {
+        return state.shapes.reduce((acc, sh) => acc + (sh.visible ? sh.points.length : 0), 0);
+      }
+
+      let lastTs = performance.now();
+
+      function render(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        state.time += dt;
+
+        const totalPts = getTotalPoints();
+        const totalSegs = getTotalSegments();
+
+        if (state.isPlaying && totalSegs > 0) {
+          const duration = Math.max(1.8, totalSegs * 0.95);
+          state.progress += (dt * state.speed) / duration;
+          if (state.progress >= 1.0) {
+            state.progress = 1.0;
+            state.isPlaying = false;
+            updatePlayUI();
+            if (state.isRecording) {
+              setTimeout(stopRecording, 400);
+            }
+          }
+          updateTimelineUI();
+        }
+
+        const p = totalPts > 0 ? state.progress : 0;
+        drawBackground(p);
+        drawGrid(p);
+
+        let segCursor = 0;
+        let ptCursor = 0;
+
+        state.shapes.forEach(shape => {
+          if (!shape.visible) return;
+          const pts = shape.points;
+          const isActive = shape.id === state.activeShapeId;
+
+          if (pts.length >= 2 && totalSegs > 0) {
+            for (let i = 0; i < pts.length - 1; i++) {
+              const s0 = segCursor / totalSegs;
+              const s1 = (segCursor + 1) / totalSegs;
+              const frac = Math.max(0, Math.min(1, (p - s0) / (s1 - s0)));
+              if (frac > 0) {
+                const tMid = (segCursor + 0.5) / totalSegs;
+                const c = lerpColor(brightenHex(state.startColor, 1.9), brightenHex(state.endColor, 1.95), tMid);
+                const g = lerpColor(state.startColor, state.endColor, tMid);
+                drawSegment(pts[i], pts[i + 1], frac, c, g, i, shape);
+              }
+              segCursor++;
+            }
+
+            if (shape.extendOutOfFrame && (shape.mode === 'frequency' || shape.mode === 'zigzag')) {
+              const s0 = segCursor / totalSegs;
+              const s1 = (segCursor + 1) / totalSegs;
+              const frac = Math.max(0, Math.min(1, (p - s0) / (s1 - s0)));
+              if (frac > 0) {
+                const tMid = (segCursor + 0.5) / totalSegs;
+                const c = lerpColor(brightenHex(state.startColor, 1.9), brightenHex(state.endColor, 1.95), tMid);
+                const g = lerpColor(state.startColor, state.endColor, tMid);
+                drawOutOfFrameExtension(pts[pts.length - 2], pts[pts.length - 1], frac, c, g, shape);
+              }
+              segCursor++;
+            }
+          }
+
+          for (let i = 0; i < pts.length; i++) {
+            const ptThreshold = totalPts > 1 ? ptCursor / (totalPts - 1) : 0;
+            if (p >= ptThreshold - 0.001 || !state.isPlaying) {
+              drawNode(pts[i], i, pts.length, isActive);
+            }
+            ptCursor++;
+          }
+        });
+
+        drawHoverSnap();
+
+        if (state.isRecording) {
+          document.getElementById('recProgressText').textContent = `${Math.round(p * 100)}%`;
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      // ============================================================
+      // 6. Export: PNG & WebM Video Recording
+      // ============================================================
+      function downloadPng() {
+        try {
+          const url = canvas.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `cosmic-geometry-${Date.now()}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast('PNG image downloaded!');
+        } catch (err) {
+          showToast('Unable to export PNG in this browser.');
+        }
+      }
+
+      let mediaRecorder = null;
+      let recordedChunks = [];
+
+      function startRecording() {
+        if (getTotalSegments() < 1) {
+          showToast('Place at least 2 points in a shape before recording.');
+          return;
+        }
+        if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+          showToast('Video recording is not supported in this browser.');
+          return;
+        }
+        try {
+          const stream = canvas.captureStream(30);
+          const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+            ? 'video/webm;codecs=vp9'
+            : 'video/webm';
+          mediaRecorder = new MediaRecorder(stream, { mimeType });
+          recordedChunks = [];
+
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+          };
+
+          mediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `cosmic-geometry-${Date.now()}.webm`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            showToast('Video downloaded (.webm)!');
+          };
+
+          state.isRecording = true;
+          document.getElementById('recordingBadge').classList.remove('hidden');
+          mediaRecorder.start();
+          state.progress = 0;
+          state.isPlaying = true;
+          updatePlayUI();
+          updateTimelineUI();
+        } catch (err) {
+          state.isRecording = false;
+          document.getElementById('recordingBadge').classList.add('hidden');
+          showToast('Could not start video recording.');
+        }
+      }
+
+      function stopRecording() {
+        if (!state.isRecording) return;
+        state.isRecording = false;
+        document.getElementById('recordingBadge').classList.add('hidden');
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        }
+      }
+
+      // ============================================================
+      // 7. UI Synchronization & Event Bindings
+      // ============================================================
+      function updatePlayUI() {
+        document.getElementById('playIcon').classList.toggle('hidden', state.isPlaying);
+        document.getElementById('pauseIcon').classList.toggle('hidden', !state.isPlaying);
+        document.getElementById('playLabel').textContent = state.isPlaying ? 'Pause' : 'Play';
+      }
+
+      function updateTimelineUI() {
+        const pct = Math.round(state.progress * 100);
+        document.getElementById('timelineBar').style.width = `${pct}%`;
+        document.getElementById('timelinePct').textContent = `${pct}%`;
+      }
+
+      function updateNodeCounts() {
+        document.getElementById('nodeCountBadge').textContent = getTotalPoints();
+        const marked = state.shapes.reduce((acc, sh) => acc + sh.points.filter(p => p.markedRemove).length, 0);
+        document.getElementById('markedCountText').textContent = `${marked} marked`;
+      }
+
+      function setModeUI(mode) {
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          const active = btn.dataset.mode === mode;
+          btn.className = `mode-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
+            active
+              ? 'bg-sky-500/25 border-sky-400/55 text-sky-100 shadow-[0_0_12px_rgba(56,189,248,0.22)]'
+              : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+          }`;
+        });
+      }
+
+      function updateExtendOutUI() {
+        const active = getActiveShape();
+        const on = Boolean(active && active.extendOutOfFrame);
+        document.getElementById('extendOutLabel').textContent = `Extend Out of Frame: ${on ? 'ON' : 'OFF'}`;
+        document.getElementById('extendOutBtn').className = `mt-2 w-full py-2 px-3 rounded-xl border text-xs font-medium transition flex items-center justify-center gap-2 active:scale-[0.99] ${
+          on
+            ? 'bg-indigo-500/35 border-indigo-400/65 text-indigo-100 shadow-[0_0_14px_rgba(99,102,241,0.3)]'
+            : 'bg-white/5 hover:bg-indigo-500/20 border-white/12 text-indigo-200'
+        }`;
+      }
+
+      function syncInspector() {
+        const active = ensureActiveShape();
+        document.getElementById('freqSlider').value = active.frequency;
+        document.getElementById('freqVal').textContent = active.frequency;
+        document.getElementById('ampSlider').value = active.amplitude;
+        document.getElementById('ampVal').textContent = `${active.amplitude}px`;
+        document.getElementById('thickSlider').value = active.lineThickness;
+        document.getElementById('thickVal').textContent = `${active.lineThickness.toFixed(1)}px`;
+        setModeUI(active.mode);
+        updateExtendOutUI();
+      }
+
+      function updateShapesListUI() {
+        const list = document.getElementById('shapesList');
+        document.getElementById('shapeCountBadge').textContent = state.shapes.length;
+        list.innerHTML = '';
+
+        state.shapes.forEach((sh, idx) => {
+          const isActive = sh.id === state.activeShapeId;
+          const row = document.createElement('div');
+          row.className = `flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border text-[11px] cursor-pointer transition ${
+            isActive
+              ? 'bg-sky-500/20 border-sky-400/50 text-sky-100'
+              : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.07]'
+          }`;
+
+          const title = document.createElement('span');
+          title.className = 'truncate font-medium capitalize flex-1';
+          title.textContent = `#${idx + 1} ${sh.mode} (${sh.points.length})`;
+          row.addEventListener('click', () => {
+            state.activeShapeId = sh.id;
+            syncInspector();
+            updateShapesListUI();
+          });
+
+          const actions = document.createElement('div');
+          actions.className = 'flex items-center gap-1 shrink-0';
+
+          const visBtn = document.createElement('button');
+          visBtn.type = 'button';
+          visBtn.title = sh.visible ? 'Hide layer' : 'Show layer';
+          visBtn.className = `p-1 rounded border text-[10px] ${sh.visible ? 'bg-white/10 border-white/15 text-sky-200' : 'bg-white/5 border-white/10 text-slate-500'}`;
+          visBtn.textContent = sh.visible ? '👁' : '○';
+          visBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sh.visible = !sh.visible;
+            updateShapesListUI();
+            updateNodeCounts();
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.title = 'Delete layer';
+          delBtn.className = 'px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/35 text-rose-300 border border-rose-400/25';
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.shapes = state.shapes.filter(item => item.id !== sh.id);
+            if (state.shapes.length === 0) {
+              const fresh = createShapeLayer('frequency');
+              state.shapes.push(fresh);
+              state.activeShapeId = fresh.id;
+            } else if (state.activeShapeId === sh.id) {
+              state.activeShapeId = state.shapes[state.shapes.length - 1].id;
+            }
+            syncInspector();
+            updateShapesListUI();
+            updateNodeCounts();
+          });
+
+          actions.appendChild(visBtn);
+          actions.appendChild(delBtn);
+          row.appendChild(title);
+          row.appendChild(actions);
+          list.appendChild(row);
+        });
+      }
+
+      // Unified Pointer Events on Canvas (Mobile Touch + Laptop Mouse)
+      canvas.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        state.hoverNode = snapToGrid(e.clientX - rect.left, e.clientY - rect.top);
+      });
+
+      canvas.addEventListener('pointerleave', () => {
+        state.hoverNode = null;
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state.isRecording || e.button === 2) return;
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const active = ensureActiveShape();
+
+        if (state.markRemoveMode && active.points.length > 0) {
+          let bestIdx = -1;
+          let bestDist = 30;
+          active.points.forEach((pt, idx) => {
+            const d = Math.hypot(pt.x - px, pt.y - py);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = idx;
+            }
+          });
+          if (bestIdx !== -1) {
+            active.points[bestIdx].markedRemove = !active.points[bestIdx].markedRemove;
+            updateNodeCounts();
+            showToast(active.points[bestIdx].markedRemove ? 'Point marked red for removal.' : 'Point unmarked.');
+            return;
+          }
+        }
+
+        active.points.push(snapToGrid(px, py));
+        state.isPlaying = false;
+        state.progress = 1.0;
+        updateShapesListUI();
+        updateNodeCounts();
+        updatePlayUI();
+        updateTimelineUI();
+      });
+
+      // Mode buttons
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const active = ensureActiveShape();
+          active.mode = btn.dataset.mode;
+          setModeUI(active.mode);
+          updateShapesListUI();
+        });
+      });
+
+      // Add New Shape
+      document.getElementById('addShapeBtn').addEventListener('click', () => {
+        const fresh = createShapeLayer('circle');
+        state.shapes.push(fresh);
+        state.activeShapeId = fresh.id;
+        syncInspector();
+        updateShapesListUI();
+        showToast('New shape layer added — tap the grid to draw!');
+      });
+
+      // Extend Out of Frame
+      document.getElementById('extendOutBtn').addEventListener('click', () => {
+        const active = ensureActiveShape();
+        active.extendOutOfFrame = !active.extendOutOfFrame;
+        updateExtendOutUI();
+        showToast(active.extendOutOfFrame ? 'Wave extends out of frame!' : 'Out-of-frame extension off.');
+      });
+
+      // Mark & Remove Points
+      document.getElementById('markRemoveBtn').addEventListener('click', () => {
+        state.markRemoveMode = !state.markRemoveMode;
+        const btn = document.getElementById('markRemoveBtn');
+        btn.className = state.markRemoveMode
+          ? 'py-1.5 px-2 rounded-lg bg-rose-500 text-white border border-rose-300 text-[11px] font-semibold transition shadow-[0_0_12px_rgba(244,63,94,0.5)]'
+          : 'py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-[11px] font-semibold text-rose-200 transition';
+        btn.textContent = state.markRemoveMode ? 'Tap Point…' : 'Mark Remove Point';
+        if (state.markRemoveMode) showToast('Tap any point on the active shape to mark it red.');
+      });
+
+      document.getElementById('confirmRemoveBtn').addEventListener('click', () => {
+        const active = getActiveShape();
+        let removed = 0;
+        if (active) {
+          const before = active.points.length;
+          active.points = active.points.filter(p => !p.markedRemove);
+          removed = before - active.points.length;
+        }
+        state.markRemoveMode = false;
+        const btn = document.getElementById('markRemoveBtn');
+        btn.className = 'py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-[11px] font-semibold text-rose-200 transition';
+        btn.textContent = 'Mark Remove Point';
+        updateShapesListUI();
+        updateNodeCounts();
+        showToast(removed > 0 ? `Removed ${removed} marked point(s).` : 'No marked points to remove.');
+      });
+
+      // Sliders
+      document.getElementById('freqSlider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        ensureActiveShape().frequency = val;
+        document.getElementById('freqVal').textContent = val;
+      });
+      document.getElementById('ampSlider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        ensureActiveShape().amplitude = val;
+        document.getElementById('ampVal').textContent = `${val}px`;
+      });
+      document.getElementById('thickSlider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        ensureActiveShape().lineThickness = val;
+        document.getElementById('thickVal').textContent = `${val.toFixed(1)}px`;
+      });
+      document.getElementById('speedSlider').addEventListener('input', (e) => {
+        state.speed = Number(e.target.value);
+        document.getElementById('speedVal').textContent = `${state.speed.toFixed(2).replace(/\.00$/, '.0')}x`;
+      });
+
+      // Color Pickers & Presets
+      document.getElementById('startColorPicker').addEventListener('input', (e) => {
+        state.startColor = e.target.value;
+        document.getElementById('startColorHex').textContent = e.target.value;
+      });
+      document.getElementById('endColorPicker').addEventListener('input', (e) => {
+        state.endColor = e.target.value;
+        document.getElementById('endColorHex').textContent = e.target.value;
+      });
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.startColor = btn.dataset.c1;
+          state.endColor = btn.dataset.c2;
+          document.getElementById('startColorPicker').value = state.startColor;
+          document.getElementById('endColorPicker').value = state.endColor;
+          document.getElementById('startColorHex').textContent = state.startColor;
+          document.getElementById('endColorHex').textContent = state.endColor;
+        });
+      });
+
+      // Playback Buttons
+      document.getElementById('playBtn').addEventListener('click', () => {
+        if (getTotalSegments() < 1) {
+          showToast('Add at least 2 points to play the animation.');
+          return;
+        }
+        if (state.progress >= 1.0 && !state.isPlaying) {
+          state.progress = 0;
+        }
+        state.isPlaying = !state.isPlaying;
+        updatePlayUI();
+      });
+
+      document.getElementById('replayBtn').addEventListener('click', () => {
+        if (getTotalSegments() < 1) {
+          showToast('Add at least 2 points to replay.');
+          return;
+        }
+        state.progress = 0;
+        state.isPlaying = true;
+        updatePlayUI();
+        updateTimelineUI();
+      });
+
+      // Undo & Clear Shape
+      document.getElementById('undoBtn').addEventListener('click', () => {
+        const active = getActiveShape();
+        if (active && active.points.length > 0) {
+          active.points.pop();
+          updateShapesListUI();
+          updateNodeCounts();
+        }
+      });
+
+      document.getElementById('clearShapeBtn').addEventListener('click', () => {
+        const active = getActiveShape();
+        if (active) {
+          active.points = [];
+          state.isPlaying = false;
+          state.progress = 1.0;
+          updateShapesListUI();
+          updateNodeCounts();
+          updatePlayUI();
+          updateTimelineUI();
+          showToast('Active shape cleared.');
+        }
+      });
+
+      // Grid Toggle
+      document.getElementById('gridToggleBtn').addEventListener('click', (e) => {
+        state.showGrid = !state.showGrid;
+        e.currentTarget.textContent = `Grid: ${state.showGrid ? 'ON' : 'OFF'}`;
+        e.currentTarget.className = state.showGrid
+          ? 'px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/35 hover:bg-sky-500/30 transition'
+          : 'px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-white/5 text-slate-400 border border-white/10 hover:bg-white/10 transition';
+      });
+
+      // Hide Toolbar / Fullscreen Toggle
+      document.getElementById('togglePanelBtn').addEventListener('click', () => {
+        state.panelOpen = !state.panelOpen;
+        controlPanel.classList.toggle('hidden', !state.panelOpen);
+        document.getElementById('togglePanelLabel').textContent = state.panelOpen ? 'Hide Toolbar' : 'Show Toolbar';
+        requestAnimationFrame(resizeCanvas);
+      });
+
+      // Export Buttons (Sidebar Footer + Top-Right Quick Actions)
+      document.getElementById('downloadPngBtn').addEventListener('click', downloadPng);
+      document.getElementById('recordVideoBtn').addEventListener('click', startRecording);
+      document.getElementById('quickPngBtn').addEventListener('click', downloadPng);
+      document.getElementById('quickVideoBtn').addEventListener('click', startRecording);
+
+      // ============================================================
+      // 8. Demo Initial Scene & Boot
+      // ============================================================
+      function loadStarterComposition() {
+        const origin = getGridOrigin();
+        const midC = Math.round((width / 2 - origin.x) / GRID_SIZE);
+        const midR = Math.round((height / 2 - origin.y) / GRID_SIZE);
+        const mk = (dc, dr) => ({
+          col: midC + dc,
+          row: midR + dr,
+          x: origin.x + (midC + dc) * GRID_SIZE,
+          y: origin.y + (midR + dr) * GRID_SIZE,
+          markedRemove: false
+        });
+
+        const wave = createShapeLayer('frequency');
+        wave.points = [mk(-4, 0), mk(-1, -1), mk(2, 1), mk(4, 0)];
+        wave.extendOutOfFrame = true;
+
+        const circle = createShapeLayer('circle');
+        circle.points = [mk(-2, -1), mk(0, -1)];
+
+        const losange = createShapeLayer('losange');
+        losange.points = [mk(1, -2), mk(3, 1)];
+
+        state.shapes = [circle, losange, wave];
+        state.activeShapeId = wave.id;
+
+        syncInspector();
+        updateShapesListUI();
+        updateNodeCounts();
+        updateTimelineUI();
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => resizeCanvas()).observe(canvasStage);
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        loadStarterComposition();
+        requestAnimationFrame(render);
+      });
+    })();
+  </script>
+</body>
+</html>
